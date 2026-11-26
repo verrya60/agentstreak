@@ -1,0 +1,656 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>AgentStreak — Daily Check-In Club for Agent ID Holders</title>
+<meta name="description" content="AgentStreak is a daily check-in club for Agent ID (name.ai) holders. Build your streak, earn soulbound badges, climb the leaderboard." />
+<script src="https://cdn.jsdelivr.net/npm/ethers@6.13.4/dist/ethers.umd.min.js"></script>
+<style>
+  :root{
+    --bg:#0b0714; --bg2:#140a24; --card:#17102a; --card2:#1e1436;
+    --text:#f4f0ff; --muted:#a99bc7; --line:rgba(255,255,255,.09);
+    --purple:#8b5cf6; --violet:#6d28d9; --orange:#f97316; --amber:#fbbf24;
+    --grad:linear-gradient(135deg,#8b5cf6 0%,#ec4899 48%,#f97316 100%);
+    --grad-soft:linear-gradient(135deg,rgba(139,92,246,.25),rgba(249,115,22,.18));
+    --ok:#34d399; --warn:#fbbf24; --err:#fb7185;
+    --radius:18px;
+  }
+  *{box-sizing:border-box}
+  html{scroll-behavior:smooth}
+  body{margin:0;font-family:Inter,system-ui,-apple-system,Segoe UI,Roboto,Arial,sans-serif;background:
+    radial-gradient(900px 500px at 15% -10%,rgba(139,92,246,.35),transparent 60%),
+    radial-gradient(800px 500px at 90% 0%,rgba(249,115,22,.22),transparent 55%),
+    linear-gradient(180deg,var(--bg2),var(--bg));color:var(--text);min-height:100vh}
+  a{color:#c4b5fd}
+  .wrap{max-width:1080px;margin:0 auto;padding:20px 16px 56px}
+  /* Header */
+  header{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 0 22px;flex-wrap:wrap}
+  .logo{display:flex;align-items:center;gap:12px;text-decoration:none;color:var(--text)}
+  .logo-mark{width:44px;height:44px;border-radius:13px;background:var(--grad);display:grid;place-items:center;font-size:22px;box-shadow:0 8px 30px rgba(236,72,153,.35)}
+  .logo b{font-size:22px;letter-spacing:-.02em}
+  .logo b span{background:var(--grad);-webkit-background-clip:text;background-clip:text;color:transparent}
+  .logo small{display:block;color:var(--muted);font-size:12px;font-weight:500}
+  button{font:inherit;cursor:pointer;border:0;border-radius:999px;padding:11px 18px;font-weight:700;transition:.15s transform,.15s opacity,.15s background}
+  button:active{transform:scale(.98)}
+  button:disabled{opacity:.45;cursor:not-allowed}
+  .btn-primary{background:var(--grad);color:#fff;box-shadow:0 8px 24px rgba(249,115,22,.25)}
+  .btn-primary:hover:not(:disabled){opacity:.92}
+  .btn-ghost{background:rgba(255,255,255,.07);color:var(--text);border:1px solid var(--line)}
+  .btn-ghost:hover:not(:disabled){background:rgba(255,255,255,.12)}
+  .btn-small{padding:8px 14px;font-size:14px}
+  /* Hero */
+  .hero{text-align:center;padding:18px 8px 8px}
+  .pill{display:inline-block;padding:6px 12px;border:1px solid var(--line);border-radius:999px;background:rgba(255,255,255,.05);color:#ddd6fe;font-size:13px;font-weight:600}
+  h1{font-size:clamp(34px,6vw,58px);line-height:1.02;letter-spacing:-.03em;margin:16px 0 12px}
+  h1 em{font-style:normal;background:var(--grad);-webkit-background-clip:text;background-clip:text;color:transparent}
+  .hero p{color:var(--muted);max-width:640px;margin:0 auto;font-size:17px;line-height:1.55}
+  /* Cards / layout */
+  .grid{display:grid;gap:16px}
+  .stats{grid-template-columns:repeat(3,1fr);margin:26px 0 16px}
+  .card{background:linear-gradient(180deg,var(--card2),var(--card));border:1px solid var(--line);border-radius:var(--radius);padding:20px}
+  .stat{text-align:center}
+  .stat .num{font-size:34px;font-weight:900;letter-spacing:-.02em}
+  .stat .label{color:var(--muted);font-size:13px;font-weight:600;text-transform:uppercase;letter-spacing:.06em;margin-top:4px}
+  .two{grid-template-columns:1.15fr .85fr}
+  h2{font-size:20px;margin:0 0 6px;letter-spacing:-.01em}
+  h3{font-size:16px;margin:0 0 8px}
+  .sub{color:var(--muted);font-size:14px;line-height:1.55;margin:0}
+  .banner{border-radius:var(--radius);padding:16px 18px;border:1px solid var(--line);margin:16px 0;line-height:1.55;font-size:15px}
+  .banner.ok{background:rgba(52,211,153,.10);border-color:rgba(52,211,153,.35)}
+  .banner.warn{background:rgba(251,191,36,.10);border-color:rgba(251,191,36,.35)}
+  .banner.hidden{display:none}
+  /* User panel */
+  .user-head{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin-bottom:16px}
+  .avatar{width:52px;height:52px;border-radius:50%;background:var(--grad);display:grid;place-items:center;font-weight:900;font-size:20px;color:#fff;flex:none}
+  .ai-name{font-size:20px;font-weight:800;word-break:break-all}
+  .addr{color:var(--muted);font-size:13px;word-break:break-all}
+  .level-chip{display:inline-block;margin-top:4px;padding:4px 10px;border-radius:999px;background:var(--grad-soft);border:1px solid var(--line);font-size:13px;font-weight:700}
+  .mini-stats{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:14px 0}
+  .mini{background:rgba(255,255,255,.045);border:1px solid var(--line);border-radius:14px;padding:14px;text-align:center}
+  .mini .n{font-size:26px;font-weight:900}
+  .mini .l{color:var(--muted);font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.05em}
+  .progress-wrap{margin:16px 0 6px}
+  .progress-top{display:flex;justify-content:space-between;font-size:13px;color:var(--muted);font-weight:600;margin-bottom:8px}
+  .bar{height:12px;background:rgba(255,255,255,.08);border-radius:999px;overflow:hidden}
+  .bar > div{height:100%;width:0%;background:var(--grad);border-radius:999px;transition:width .5s ease}
+  .actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:16px}
+  .msg{margin-top:14px;font-size:14px;line-height:1.5;min-height:20px}
+  .msg.ok{color:var(--ok)} .msg.err{color:var(--err)} .msg.info{color:#c4b5fd}
+  /* Badges */
+  .badges{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-top:14px}
+  .badge{border:1px solid var(--line);border-radius:16px;padding:16px;text-align:center;background:rgba(255,255,255,.04)}
+  .badge .icon{font-size:30px;margin-bottom:8px;filter:grayscale(1);opacity:.35}
+  .badge.owned .icon{filter:none;opacity:1}
+  .badge.owned{border-color:rgba(249,115,22,.5);background:linear-gradient(180deg,rgba(249,115,22,.14),rgba(139,92,246,.10))}
+  .badge b{display:block;font-size:14px}
+  .badge span{color:var(--muted);font-size:12px}
+  .badge .state{margin-top:8px;font-size:12px;font-weight:800}
+  .owned .state{color:var(--ok)} .badge:not(.owned) .state{color:var(--muted)}
+  .claim-row{display:flex;gap:10px;flex-wrap:wrap;margin-top:14px}
+  /* Leaderboard */
+  table{width:100%;border-collapse:collapse;font-size:14px}
+  th,td{padding:11px 8px;text-align:left;border-bottom:1px solid var(--line);white-space:nowrap}
+  th{color:var(--muted);font-size:12px;text-transform:uppercase;letter-spacing:.06em}
+  td.rank{font-weight:900}
+  .table-scroll{overflow-x:auto}
+  .empty{color:var(--muted);text-align:center;padding:22px 10px;font-size:14px}
+  /* Share */
+  canvas{max-width:100%;height:auto;border-radius:14px;border:1px solid var(--line);display:none;margin-top:14px}
+  footer{margin-top:34px;text-align:center;color:var(--muted);font-size:13px;line-height:1.6}
+  .ref-box{background:rgba(255,255,255,.045);border:1px dashed rgba(255,255,255,.22);border-radius:14px;padding:14px;margin-top:14px;word-break:break-all;font-size:13px}
+  @media (max-width:760px){
+    .stats,.two{grid-template-columns:1fr}
+    .mini-stats{grid-template-columns:repeat(3,1fr)}
+    header{justify-content:center;text-align:center}
+    .actions button{flex:1}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header>
+    <a class="logo" href="#">
+      <div class="logo-mark">🔥</div>
+      <div><b>Agent<span>Streak</span></b><small>Daily check-in club for Agent ID holders</small></div>
+    </a>
+    <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+      <span id="networkBadge" class="pill" style="display:none"></span>
+      <button id="connectBtn" class="btn-primary">Connect Wallet</button>
+    </div>
+  </header>
+
+  <section class="hero">
+    <span class="pill">For Agent ID · name.ai holders</span>
+    <h1>Show up daily.<br/>Build your <em>streak.</em></h1>
+    <p>Check in once a day, keep your flame alive, collect soulbound badges for your milestones, and climb the public leaderboard — together with other Agent ID holders.</p>
+  </section>
+
+  <!-- 3. Social proof counters (public, no wallet needed) -->
+  <section class="grid stats" aria-label="Community stats">
+    <div class="card stat"><div class="num" id="statJoined">—</div><div class="label">Holders joined</div></div>
+    <div class="card stat"><div class="num" id="statToday">—</div><div class="label">Check-ins today</div></div>
+    <div class="card stat"><div class="num" id="statEarlyLeft">—</div><div class="label">Early badges left</div></div>
+  </section>
+
+  <!-- 2. Holder / non-holder banner -->
+  <div id="holderBanner" class="banner hidden"></div>
+
+  <div class="grid two">
+    <!-- 4 + 5 + 6. User panel, check-in, claims -->
+    <section class="card" id="userPanel">
+      <div class="user-head">
+        <div class="avatar" id="userAvatar">?</div>
+        <div style="min-width:0">
+          <div class="ai-name" id="displayName">Not connected</div>
+          <div class="addr" id="displayAddr">Connect your wallet to see your streak.</div>
+          <span class="level-chip" id="levelChip" style="display:none"></span>
+        </div>
+      </div>
+
+      <div class="mini-stats">
+        <div class="mini"><div class="n" id="curStreak">—</div><div class="l">Current streak</div></div>
+        <div class="mini"><div class="n" id="bestStreak">—</div><div class="l">Best streak</div></div>
+        <div class="mini"><div class="n" id="totalCheckIns">—</div><div class="l">Total check-ins</div></div>
+      </div>
+
+      <div class="progress-wrap">
+        <div class="progress-top"><span id="progressLabel">Next milestone</span><span id="progressText">—</span></div>
+        <div class="bar"><div id="progressBar"></div></div>
+      </div>
+
+      <div class="actions">
+        <button id="checkInBtn" class="btn-primary" disabled>🔥 Check In Today</button>
+        <button id="refreshBtn" class="btn-ghost">Refresh</button>
+      </div>
+
+      <div id="claimRow" class="claim-row"></div>
+      <div id="actionMsg" class="msg" role="status"></div>
+
+      <h3 style="margin-top:22px">Your badges</h3>
+      <p class="sub">Soulbound badges — they stay with your wallet and cannot be transferred.</p>
+      <div class="badges" id="badgeGrid"></div>
+    </section>
+
+    <!-- 9 + 8. Referral & share -->
+    <div class="grid" style="align-content:start">
+      <section class="card">
+        <h2>Invite a friend 🤝</h2>
+        <p class="sub">Share your invite link. When a friend opens it and makes their first check-in through it, you both become able to claim the <b>Duo Connector</b> badge.</p>
+        <div class="ref-box" id="refLinkBox">Connect your wallet to get your invite link.</div>
+        <div class="actions">
+          <button id="copyRefBtn" class="btn-ghost" disabled>Copy my invite link</button>
+        </div>
+        <div id="refMsg" class="msg"></div>
+        <p class="sub" id="incomingRefNote" style="margin-top:10px;display:none"></p>
+      </section>
+
+      <section class="card">
+        <h2>Share my streak 📣</h2>
+        <p class="sub">Generate a card with your name, streak and level, download it as a PNG, and post it.</p>
+        <div class="actions">
+          <button id="shareCardBtn" class="btn-primary" disabled>Share my streak</button>
+          <button id="downloadCardBtn" class="btn-ghost" style="display:none">Download PNG</button>
+          <a id="xIntentBtn" class="btn-ghost" style="display:none;text-decoration:none;padding:11px 18px;border-radius:999px;font-weight:700" target="_blank" rel="noopener">Post on X ↗</a>
+        </div>
+        <canvas id="shareCanvas" width="1200" height="630"></canvas>
+      </section>
+    </div>
+  </div>
+
+  <!-- 7. Leaderboard (public, no wallet needed) -->
+  <section class="card" style="margin-top:16px">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap">
+      <div><h2>Leaderboard 🏆</h2><p class="sub">Top 20 by current streak, then total check-ins. Names are resolved from Agent ID metadata.</p></div>
+      <button id="reloadBoardBtn" class="btn-ghost btn-small">Reload</button>
+    </div>
+    <div class="table-scroll" style="margin-top:12px">
+      <table>
+        <thead><tr><th>#</th><th>Agent</th><th>Level</th><th>Streak</th><th>Total</th></tr></thead>
+        <tbody id="leaderBody"><tr><td colspan="5" class="empty">Loading leaderboard…</td></tr></tbody>
+      </table>
+    </div>
+  </section>
+
+  <footer>
+    AgentStreak is a community check-in club for Agent ID (name.ai) holders. Badges are soulbound collectibles that mark participation and milestones.<br/>
+    Network: BNB Chain (chain ID 56) · This page reads public on-chain data and only sends transactions you approve in your own wallet.
+  </footer>
+</div>
+
+<script>
+/* ============================================================
+   AgentStreak — configuration (parent: fill after deploy)
+   ============================================================ */
+const CONTRACT_ADDRESS = "0xA011517FD16F6a240c309E9Df8316e56306f5361"; // AgentStreak on BNB Chain mainnet
+const REGISTRY_ADDRESS = "0x60B9262456dE011F7d15a54CdD8c48bAaa8B022F"; // SPACE ID Agent ID registry (ERC-721)
+
+const CHAIN_ID = 56;
+const CHAIN_HEX = "0x38";
+const PUBLIC_RPCS = ["https://bsc-dataseed.binance.org", "https://bsc-rpc.publicnode.com"];
+
+const CONTRACT_ABI = [
+  "function checkIn(address referrer) nonpayable",
+  "function claimEarly() nonpayable",
+  "function claimStreakBadge(uint8 milestone) nonpayable",
+  "function claimDuo() nonpayable",
+  "function getUser(address) view returns (uint256 totalCheckIns, uint256 currentStreak, uint256 bestStreak, uint256 lastCheckInDay, bool joined, uint256 referralCount, address referredBy)",
+  "function levelOf(address) view returns (uint8 level, string levelName)",
+  "function holdersJoined() view returns (uint256)",
+  "function todayCheckIns() view returns (uint256)",
+  "function userCount() view returns (uint256)",
+  "function userAt(uint256) view returns (address)",
+  "function hasBadge(address user, uint8 badgeType) view returns (bool)",
+  "function earlyMinted() view returns (uint256)",
+  "function earlyCap() view returns (uint256)",
+  "function claimableDuo(address) view returns (bool)",
+  "function balanceOf(address) view returns (uint256)"
+];
+const REGISTRY_ABI = [
+  "function balanceOf(address) view returns (uint256)",
+  "function tokenOfOwnerByIndex(address, uint256) view returns (uint256)",
+  "function tokenURI(uint256) view returns (string)"
+];
+
+const BADGES = [
+  { type: 0, icon: "🌟", name: "Early Agent",     desc: "One of the first to check in" },
+  { type: 1, icon: "🔥", name: "Week Flame 7",    desc: "7-day best streak" },
+  { type: 2, icon: "🔥", name: "Fortnight Fire 14", desc: "14-day best streak" },
+  { type: 3, icon: "👑", name: "Legend Flame 21", desc: "21-day best streak" },
+  { type: 4, icon: "🤝", name: "Duo Connector",   desc: "Checked in via / brought a friend" }
+];
+const MILESTONES = [7, 14, 21];
+
+/* ---------------- State ---------------- */
+let publicProvider = null, publicContract = null, publicRegistry = null;
+let walletProvider = null, signer = null, walletContract = null, walletRegistry = null;
+let userAddress = null, isHolder = false, userAiName = null;
+let userData = null, userLevel = null, userBadges = [false,false,false,false,false];
+let duoClaimable = false, earlyStats = { minted: 0, cap: 0 };
+const nameCache = new Map(); // address(lowercase) -> display name
+
+const $ = (id) => document.getElementById(id);
+const shortAddr = (a) => a ? a.slice(0, 6) + "…" + a.slice(-4) : "—";
+const isDeployed = () => CONTRACT_ADDRESS && CONTRACT_ADDRESS.toLowerCase() !== "0x0000000000000000000000000000000000000000";
+function setMsg(text, cls = "info") { const el = $("actionMsg"); el.textContent = text || ""; el.className = "msg " + (text ? cls : ""); }
+
+/* ---------------- Public provider with RPC fallback (feature 10) ---------------- */
+async function getPublicProvider() {
+  if (publicProvider) return publicProvider;
+  for (const url of PUBLIC_RPCS) {
+    try {
+      const p = new ethers.JsonRpcProvider(url, CHAIN_ID);
+      await p.getBlockNumber(); // liveness probe
+      publicProvider = p; return p;
+    } catch (e) { console.warn("RPC failed, trying next:", url, e); }
+  }
+  // Last resort: return first provider anyway so reads can surface their own error
+  publicProvider = new ethers.JsonRpcProvider(PUBLIC_RPCS[0], CHAIN_ID);
+  return publicProvider;
+}
+async function initPublicContracts() {
+  const p = await getPublicProvider();
+  publicRegistry = new ethers.Contract(REGISTRY_ADDRESS, REGISTRY_ABI, p);
+  if (isDeployed()) publicContract = new ethers.Contract(CONTRACT_ADDRESS, CONTRACT_ABI, p);
+  return p;
+}
+
+/* ---------------- Agent ID name resolution ----------------
+   tokenOfOwnerByIndex(user,0) -> tokenURI -> metadata JSON.
+   tokenURI may be data:application/json;base64,... , a data: URL
+   with plain/URI-encoded JSON, an ipfs:// link, or an http(s) URL. */
+async function parseTokenURI(uri) {
+  if (!uri) return null;
+  if (uri.startsWith("data:")) {
+    const comma = uri.indexOf(",");
+    if (comma < 0) return null;
+    const head = uri.slice(0, comma), body = uri.slice(comma + 1);
+    let text;
+    if (head.includes("base64")) {
+      text = decodeURIComponent(escape(atob(body))); // UTF-8 safe base64 decode
+    } else {
+      text = decodeURIComponent(body);
+    }
+    return JSON.parse(text);
+  }
+  let url = uri;
+  if (url.startsWith("ipfs://")) url = "https://ipfs.io/ipfs/" + url.slice(7);
+  const res = await fetch(url);
+  if (!res.ok) throw new Error("metadata fetch " + res.status);
+  return await res.json();
+}
+async function resolveAiName(address, registry) {
+  const key = address.toLowerCase();
+  if (nameCache.has(key)) return nameCache.get(key);
+  let display = shortAddr(address);
+  try {
+    const bal = await registry.balanceOf(address);
+    if (bal > 0n) {
+      const tokenId = await registry.tokenOfOwnerByIndex(address, 0);
+      const meta = await parseTokenURI(await registry.tokenURI(tokenId));
+      if (meta && typeof meta.name === "string" && meta.name.trim()) display = meta.name.trim();
+    }
+  } catch (e) { console.warn("Name resolution failed for", address, e); }
+  nameCache.set(key, display);
+  return display;
+}
+
+/* ---------------- Public data: counters + leaderboard ---------------- */
+async function loadCounters() {
+  if (!publicContract) { $("statJoined").textContent = "—"; $("statToday").textContent = "—"; $("statEarlyLeft").textContent = "—"; return; }
+  try {
+    const [joined, today, minted, cap] = await Promise.all([
+      publicContract.holdersJoined(), publicContract.todayCheckIns(),
+      publicContract.earlyMinted(), publicContract.earlyCap()
+    ]);
+    earlyStats = { minted: Number(minted), cap: Number(cap) };
+    $("statJoined").textContent = Number(joined).toLocaleString();
+    $("statToday").textContent = Number(today).toLocaleString();
+    $("statEarlyLeft").textContent = Math.max(0, Number(cap) - Number(minted)).toLocaleString();
+  } catch (e) { console.warn("Counters failed", e); }
+}
+
+async function loadLeaderboard() {
+  const body = $("leaderBody");
+  if (!publicContract) { body.innerHTML = '<tr><td colspan="5" class="empty">Leaderboard will appear once the contract is live.</td></tr>'; return; }
+  body.innerHTML = '<tr><td colspan="5" class="empty">Loading leaderboard…</td></tr>';
+  try {
+    const count = Number(await publicContract.userCount());
+    const limit = Math.min(count, 100); // first 100 users max
+    const rows = [];
+    // Fetch in small batches to be gentle on the public RPC
+    for (let start = 0; start < limit; start += 5) {
+      const batch = await Promise.all(
+        Array.from({ length: Math.min(5, limit - start) }, async (_, k) => {
+          const addr = await publicContract.userAt(start + k);
+          const [u, lvl] = await Promise.all([publicContract.getUser(addr), publicContract.levelOf(addr).catch(() => null)]);
+          return { addr, total: Number(u[0]), streak: Number(u[1]), levelName: lvl ? lvl[1] : "—" };
+        })
+      );
+      rows.push(...batch);
+    }
+    rows.sort((a, b) => (b.streak - a.streak) || (b.total - a.total));
+    const top = rows.slice(0, 20);
+    // Resolve .ai names (cached, failures fall back to short address)
+    await Promise.all(top.map(async (r) => { r.name = await resolveAiName(r.addr, publicRegistry); }));
+    if (!top.length) { body.innerHTML = '<tr><td colspan="5" class="empty">No check-ins yet — be the first holder to join.</td></tr>'; return; }
+    body.innerHTML = top.map((r, i) => {
+      const medal = i === 0 ? "🥇" : i === 1 ? "🥈" : i === 2 ? "🥉" : (i + 1);
+      const me = userAddress && r.addr.toLowerCase() === userAddress.toLowerCase() ? ' style="background:rgba(139,92,246,.12)"' : "";
+      return `<tr${me}><td class="rank">${medal}</td><td>${escapeHtml(r.name)}</td><td>${escapeHtml(r.levelName)}</td><td>🔥 ${r.streak}</td><td>${r.total}</td></tr>`;
+    }).join("");
+  } catch (e) {
+    console.warn("Leaderboard failed", e);
+    body.innerHTML = '<tr><td colspan="5" class="empty">Could not load the leaderboard right now. Try Reload.</td></tr>';
+  }
+}
+function escapeHtml(s) { return String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])); }
+
+/* ---------------- Wallet connect (feature 1) ---------------- */
+async function ensureBnbChain() {
+  const chainId = await window.ethereum.request({ method: "eth_chainId" });
+  if (chainId !== CHAIN_HEX) {
+    try {
+      await window.ethereum.request({ method: "wallet_switchEthereumChain", params: [{ chainId: CHAIN_HEX }] });
+    } catch (e) {
+      if (e && e.code === 4902) { // chain not added yet
+        await window.ethereum.request({ method: "wallet_addEthereumChain", params: [{
+          chainId: CHAIN_HEX, chainName: "BNB Chain",
+          nativeCurrency: { name: "BNB", symbol: "BNB", decimals: 18 },
+          rpcUrls: PUBLIC_RPCS, blockExplorerUrls: ["https://bscscan.com"]
+        }]});
+      } else throw e;
+    }
+  }
+}
+async function connectWallet() {
+  if (!window.ethereum) { setMsg("No wallet found. Please open this page in a wallet browser or install a wallet extension first.", "err"); return; }
+  try {
+    setMsg("Connecting…", "info");
+    await ensureBnbChain();
+    walletProvider = new ethers.BrowserProvider(window.ethereum);
+    await walletProvider.send("eth_requestAccounts", []);
+    signer = await walletProvider.getSigner();
+    userAddress = await signer.getAddress();
+    walletRegistry = new ethers.Contract(REGISTRY_ADDRESS, REGISTRY_ABI, signer);
+    if (isDeployed()) walletContract = new ethers.Contract(CONTRACT_ADDRESS, CONTRACT_ABI, signer);
+
+    $("connectBtn").textContent = shortAddr(userAddress);
+    $("networkBadge").style.display = "inline-block";
+    $("networkBadge").textContent = "BNB Chain · 56";
+    $("displayAddr").textContent = userAddress;
+    $("checkInBtn").disabled = false;
+    $("copyRefBtn").disabled = false;
+    $("shareCardBtn").disabled = false;
+    setMsg("");
+    showIncomingRefNote();
+    await refreshUser();
+  } catch (e) {
+    console.warn(e);
+    setMsg("Connection was cancelled or failed. Please try again.", "err");
+  }
+}
+if (window.ethereum) {
+  window.ethereum.on && window.ethereum.on("accountsChanged", () => location.reload());
+  window.ethereum.on && window.ethereum.on("chainChanged", () => location.reload());
+}
+
+/* ---------------- User data (features 2, 4, 6) ---------------- */
+async function refreshUser() {
+  if (!userAddress) return;
+  const registry = walletRegistry || publicRegistry;
+  try {
+    // Holder status + own .ai name
+    const bal = await registry.balanceOf(userAddress);
+    isHolder = bal > 0n;
+    userAiName = await resolveAiName(userAddress, registry);
+    $("displayName").textContent = userAiName;
+    $("userAvatar").textContent = (userAiName.replace(/\.ai$/i, "")[0] || "?").toUpperCase();
+
+    const banner = $("holderBanner");
+    banner.classList.remove("hidden", "ok", "warn");
+    if (isHolder) {
+      banner.classList.add("ok");
+      banner.innerHTML = `✅ <b>Agent ID holder verified.</b> Welcome, <b>${escapeHtml(userAiName)}</b> — you can check in below.`;
+    } else {
+      banner.classList.add("warn");
+      banner.innerHTML = `⚠️ <b>Check-in is for Agent ID holders only.</b> This wallet does not hold an Agent ID (name.ai) yet.<br/>
+        To get one: open the wallet app you use for Agent ID, go to the Agent ID / name.ai section, search for an available name, and complete the claim there. Then come back, reconnect this same wallet, and check in.`;
+      $("checkInBtn").disabled = true;
+    }
+
+    // Invite link box (works both when served over http(s) and opened as a file)
+    $("refLinkBox").textContent = location.href.split("?")[0].split("#")[0] + "?ref=" + userAddress;
+
+    if (!publicContract && !walletContract) return;
+    const c = walletContract || publicContract;
+
+    const [u, lvl] = await Promise.all([c.getUser(userAddress), c.levelOf(userAddress).catch(() => null)]);
+    userData = { total: Number(u[0]), streak: Number(u[1]), best: Number(u[2]), lastDay: Number(u[3]), joined: u[4], referrals: Number(u[5]), referredBy: u[6] };
+    userLevel = lvl ? { level: Number(lvl[0]), name: lvl[1] } : null;
+
+    $("curStreak").textContent = userData.streak;
+    $("bestStreak").textContent = userData.best;
+    $("totalCheckIns").textContent = userData.total;
+    if (userLevel) { const chip = $("levelChip"); chip.style.display = "inline-block"; chip.textContent = `Level ${userLevel.level} · ${userLevel.name}`; }
+
+    // Progress to next milestone (7 / 14 / 21, based on best streak)
+    const next = MILESTONES.find((m) => userData.best < m);
+    if (next) {
+      const prev = MILESTONES[MILESTONES.indexOf(next) - 1] || 0;
+      const pct = Math.round(((userData.best - prev) / (next - prev)) * 100);
+      $("progressBar").style.width = pct + "%";
+      $("progressLabel").textContent = `Next milestone: ${next} days`;
+      $("progressText").textContent = `${userData.best} / ${next} days`;
+    } else {
+      $("progressBar").style.width = "100%";
+      $("progressLabel").textContent = "All streak milestones reached 🎉";
+      $("progressText").textContent = `${userData.best} days`;
+    }
+
+    // Badges + duo claimable
+    userBadges = await Promise.all(BADGES.map((b) => c.hasBadge(userAddress, b.type).catch(() => false)));
+    duoClaimable = await c.claimableDuo(userAddress).catch(() => false);
+    renderBadges();
+    renderClaimButtons();
+  } catch (e) {
+    console.warn("refreshUser failed", e);
+    setMsg("Could not load your on-chain data yet. If the contract is not live yet, your wallet and holder status above are still shown.", "info");
+    renderBadges();
+  }
+}
+
+function renderBadges() {
+  $("badgeGrid").innerHTML = BADGES.map((b) => {
+    const owned = !!userBadges[b.type];
+    return `<div class="badge ${owned ? "owned" : ""}"><div class="icon">${b.icon}</div><b>${b.name}</b><span>${b.desc}</span><div class="state">${owned ? "✓ Owned" : "Not yet"}</div></div>`;
+  }).join("");
+}
+
+function renderClaimButtons() {
+  const row = $("claimRow"); row.innerHTML = "";
+  if (!userData || !isHolder) return;
+  const add = (label, fn) => { const btn = document.createElement("button"); btn.className = "btn-ghost btn-small"; btn.textContent = label; btn.onclick = fn; row.appendChild(btn); };
+
+  // Early Agent: checked in >= 1, badge 0 not owned, early supply left
+  if (userData.total >= 1 && !userBadges[0] && earlyStats.cap > 0 && earlyStats.minted < earlyStats.cap)
+    add("🌟 Claim Early Agent", () => claimTx("claimEarly", [], "Early Agent badge claimed! 🌟"));
+  // Streak badges: best streak meets milestone, badge not owned
+  [[7, 1], [14, 2], [21, 3]].forEach(([m, type]) => {
+    if (userData.best >= m && !userBadges[type])
+      add(`🔥 Claim Streak ${m}`, () => claimTx("claimStreakBadge", [m], `Streak ${m} badge claimed! 🔥`));
+  });
+  // Duo
+  if (duoClaimable && !userBadges[4])
+    add("🤝 Claim Duo Connector", () => claimTx("claimDuo", [], "Duo Connector badge claimed! 🤝"));
+}
+
+/* ---------------- Transactions (features 5, 6) ---------------- */
+function friendlyError(e) {
+  const raw = (e && (e.shortMessage || e.reason || e.message)) || "Transaction failed.";
+  const s = String(raw).toLowerCase();
+  if (s.includes("already") && s.includes("check")) return "You have already checked in today — nice, your streak is safe. Come back tomorrow to keep it going! 🔥";
+  if (s.includes("not") && s.includes("holder")) return "This wallet does not hold an Agent ID yet, so it cannot check in.";
+  if (s.includes("user rejected") || s.includes("denied")) return "Transaction cancelled in your wallet.";
+  return "Transaction did not go through: " + raw;
+}
+async function sendTx(method, args) {
+  if (!walletContract) { setMsg("The AgentStreak contract is not live yet — check-in opens after deployment.", "err"); return false; }
+  if (!signer) { await connectWallet(); if (!signer) return false; }
+  try {
+    setMsg("Please confirm the transaction in your wallet…", "info");
+    const tx = await walletContract[method](...args);
+    setMsg("Transaction sent — waiting for confirmation…", "info");
+    await tx.wait();
+    return true;
+  } catch (e) { console.warn(e); setMsg(friendlyError(e), "err"); return false; }
+}
+async function claimTx(method, args, okText) {
+  if (await sendTx(method, args)) { setMsg(okText, "ok"); await afterTx(); }
+}
+async function afterTx() { await loadCounters(); await refreshUser(); await loadLeaderboard(); }
+
+function getReferrer() {
+  try {
+    const ref = new URLSearchParams(location.search).get("ref");
+    if (ref && ethers.isAddress(ref) && (!userAddress || ref.toLowerCase() !== userAddress.toLowerCase())) return ref;
+  } catch (e) { /* ignore */ }
+  return ethers.ZeroAddress;
+}
+function showIncomingRefNote() {
+  const ref = getReferrer();
+  const note = $("incomingRefNote");
+  if (ref !== ethers.ZeroAddress) {
+    note.style.display = "block";
+    note.textContent = `You arrived via an invite from ${shortAddr(ref)}. If this is your first check-in, it links you two for the Duo Connector badge.`;
+  }
+}
+async function doCheckIn() {
+  if (!isHolder) { setMsg("Check-in is for Agent ID holders only — see the note above on how to get your Agent ID.", "err"); return; }
+  if (await sendTx("checkIn", [getReferrer()])) { setMsg("Checked in! Your streak is updated. See you tomorrow 🔥", "ok"); await afterTx(); }
+}
+
+/* ---------------- Referral copy (feature 9) ---------------- */
+async function copyInvite() {
+  if (!userAddress) return;
+  const link = location.href.split("?")[0].split("#")[0] + "?ref=" + userAddress;
+  try { await navigator.clipboard.writeText(link); $("refMsg").textContent = "Invite link copied ✓"; $("refMsg").className = "msg ok"; }
+  catch (e) {
+    const ta = document.createElement("textarea"); ta.value = link; document.body.appendChild(ta); ta.select();
+    try { document.execCommand("copy"); $("refMsg").textContent = "Invite link copied ✓"; $("refMsg").className = "msg ok"; }
+    catch (_) { $("refMsg").textContent = link; }
+    ta.remove();
+  }
+}
+
+/* ---------------- Share card via canvas (feature 8) ---------------- */
+function drawShareCard() {
+  const cv = $("shareCanvas"), ctx = cv.getContext("2d");
+  const W = cv.width, H = cv.height;
+  const grad = ctx.createLinearGradient(0, 0, W, H);
+  grad.addColorStop(0, "#2a1650"); grad.addColorStop(.5, "#4c1d95"); grad.addColorStop(1, "#7c2d12");
+  ctx.fillStyle = grad; ctx.fillRect(0, 0, W, H);
+  const glow = ctx.createLinearGradient(0, 0, W, 0);
+  glow.addColorStop(0, "#8b5cf6"); glow.addColorStop(.5, "#ec4899"); glow.addColorStop(1, "#f97316");
+  ctx.fillStyle = glow; ctx.fillRect(0, 0, W, 10); ctx.fillRect(0, H - 10, W, 10);
+
+  const name = userAiName || (userAddress ? shortAddr(userAddress) : "agent.ai");
+  const streak = userData ? userData.streak : 0;
+  const level = userLevel ? `Level ${userLevel.level} · ${userLevel.name}` : "Level —";
+  const badgeCount = userBadges.filter(Boolean).length;
+
+  ctx.fillStyle = "#ffffff"; ctx.textAlign = "left";
+  ctx.font = "900 54px system-ui, Arial"; ctx.fillText("🔥 AgentStreak", 64, 110);
+  ctx.font = "700 30px system-ui, Arial"; ctx.fillStyle = "#ddd6fe";
+  ctx.fillText("Daily check-in club for Agent ID holders", 64, 158);
+
+  ctx.font = "900 72px system-ui, Arial"; ctx.fillStyle = "#ffffff";
+  ctx.fillText(name, 64, 290);
+  ctx.font = "800 44px system-ui, Arial"; ctx.fillStyle = "#fbbf24";
+  ctx.fillText(`🔥 ${streak}-day streak`, 64, 370);
+  ctx.font = "700 36px system-ui, Arial"; ctx.fillStyle = "#f4f0ff";
+  ctx.fillText(level, 64, 432);
+  ctx.fillText(`🏅 ${badgeCount} / ${BADGES.length} badges collected`, 64, 492);
+  ctx.font = "600 26px system-ui, Arial"; ctx.fillStyle = "#c4b5fd";
+  ctx.fillText("Show up daily. Build your streak.", 64, 566);
+
+  cv.style.display = "block";
+  $("downloadCardBtn").style.display = "inline-block";
+
+  const text = `I'm on a 🔥 ${streak}-day streak on AgentStreak as ${name} — ${level}, ${badgeCount}/${BADGES.length} badges collected. Showing up daily with my Agent ID. #BinanceWalletHackathon #AgenticWallet`;
+  const intent = $("xIntentBtn");
+  intent.href = "https://twitter.com/intent/tweet?text=" + encodeURIComponent(text);
+  intent.style.display = "inline-block";
+  return text;
+}
+function downloadCard() {
+  const a = document.createElement("a");
+  a.download = "agentstreak-card.png";
+  a.href = $("shareCanvas").toDataURL("image/png");
+  a.click();
+}
+
+/* ---------------- Wire up + boot ---------------- */
+$("connectBtn").onclick = connectWallet;
+$("checkInBtn").onclick = doCheckIn;
+$("refreshBtn").onclick = async () => { await loadCounters(); await refreshUser(); await loadLeaderboard(); };
+$("reloadBoardBtn").onclick = loadLeaderboard;
+$("copyRefBtn").onclick = copyInvite;
+$("shareCardBtn").onclick = drawShareCard;
+$("downloadCardBtn").onclick = downloadCard;
+
+renderBadges();
+showIncomingRefNote();
+(async function boot() {
+  try {
+    await initPublicContracts();
+    await loadCounters();
+    await loadLeaderboard();
+    // Auto-refresh public counters every 60s
+    setInterval(loadCounters, 60000);
+  } catch (e) { console.warn("Boot failed", e); }
+})();
+</script>
+</body>
+</html>
